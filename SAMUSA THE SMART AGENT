@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SAMUSA THE SMART AGENT</title>
+
+<!-- Firebase (COMPAT VERSION) -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+
+<style>
+* {box-sizing: border-box;}
+body {margin:0;font-family:Arial;background:#0d0d0d;color:#fff;}
+header {background:#000;color:#FFD700;text-align:center;padding:15px;font-size:24px;}
+nav {display:flex;flex-wrap:wrap;justify-content:center;background:#1a1a1a;gap:10px;padding:10px;}
+nav button {padding:10px 15px;background:#FFD700;border:none;cursor:pointer;border-radius:5px;color:#000;font-weight:bold;transition:0.3s;}
+nav button:hover {background:#FFA500;transform:scale(1.05);}
+nav button.active {background:#FF6347;}
+section {display:none;padding:20px;max-width:800px;margin:0 auto;}
+.active {display:block;}
+input,select,textarea {width:100%;padding:10px;margin:8px 0;border-radius:5px;border:none;font-size:14px;}
+textarea {resize:vertical;height:80px;}
+.card {background:#1a1a1a;padding:15px;margin:10px 0;border-radius:10px;border-left:4px solid #FFD700;}
+button.submit {background:#FFD700;padding:10px;border:none;width:100%;border-radius:5px;cursor:pointer;font-weight:bold;color:#000;transition:0.3s;margin-top:10px;}
+button.submit:hover {background:#FFA500;}
+button.submit:disabled {background:#666;cursor:not-allowed;}
+.error {color:#FF6347;font-size:12px;margin-top:5px;}
+.success {color:#90EE90;font-size:12px;margin-top:5px;}
+.loading {display:inline-block;width:16px;height:16px;border:3px solid #FFD700;border-radius:50%;border-top-color:transparent;animation:spin 1s linear infinite;}
+@keyframes spin {to{transform:rotate(360deg)}}
+.status-badge {display:inline-block;padding:5px 10px;border-radius:15px;font-size:12px;font-weight:bold;margin:5px 0;}
+.status-pending {background:#FFA500;color:#000;}
+.status-approved {background:#90EE90;color:#000;}
+.status-rejected {background:#FF6347;color:#fff;}
+.auth-container {background:#1a1a1a;padding:20px;border-radius:10px;max-width:400px;margin:50px auto;}
+.user-info {background:#1a1a1a;padding:15px;border-radius:10px;margin-bottom:20px;display:flex;justify-content:space-between;align-items:center;}
+table {width:100%;border-collapse:collapse;margin-top:20px;}
+table th, table td {text-align:left;padding:12px;border-bottom:1px solid #333;}
+table th {background:#2a2a2a;color:#FFD700;}
+.empty-state {text-align:center;padding:40px;color:#888;}
+</style>
+</head>
+<body>
+
+<header>🤖 SAMUSA THE SMART AGENT</header>
+
+<nav id="navbar">
+<button onclick="show('sim')" class="nav-btn">SIM Registration</button>
+<button onclick="show('dashboard')" class="nav-btn">Dashboard</button>
+<button onclick="show('history')" class="nav-btn">My Submissions</button>
+<button onclick="logout()" class="nav-btn">Logout</button>
+</nav>
+
+<!-- AUTH SECTION -->
+<section id="auth">
+<div class="auth-container">
+<h2>SAMUSA Account</h2>
+<input id="email" placeholder="Email" type="email">
+<input id="password" type="password" placeholder="Password (min 6 chars)">
+<input id="confirmPassword" type="password" placeholder="Confirm Password" style="display:none;">
+<div id="authError" class="error"></div>
+<button class="submit" onclick="login()">Login</button>
+<button class="submit" onclick="toggleRegister()">Create Account</button>
+<button class="submit" onclick="toggleRegister()" id="cancelBtn" style="display:none;background:#888;">Cancel</button>
+</div>
+</section>
+
+<!-- SIM REGISTRATION SECTION -->
+<section id="sim">
+<h2>📱 SIM Registration</h2>
+<div class="user-info" id="userInfo"></div>
+
+<div class="card">
+<h3>Register New SIM</h3>
+<input id="name" placeholder="Full Name">
+<input id="nida" placeholder="NIDA (National ID)" maxlength="10">
+<input id="phone" placeholder="Phone Number" type="tel">
+<select id="provider">
+  <option value="">Select Provider</option>
+  <option value="Airtel">Airtel</option>
+  <option value="Vodacom">Vodacom</option>
+  <option value="TTCL">TTCL</option>
+  <option value="Halotel">Halotel</option>
+</select>
+<textarea id="notes" placeholder="Additional Notes (optional)"></textarea>
+<div id="simError" class="error"></div>
+<button class="submit" onclick="saveSIM()" id="submitBtn">Submit Registration</button>
+<div id="simSuccess" class="success"></div>
+</div>
+</section>
+
+<!-- DASHBOARD SECTION -->
+<section id="dashboard">
+<h2>📊 Dashboard</h2>
+<div class="user-info" id="dashboardUserInfo"></div>
+
+<div class="card">
+<h3>Quick Stats</h3>
+<p>Total Submissions: <strong id="totalSubmissions">0</strong></p>
+<p>Pending: <strong id="pendingCount" style="color:#FFA500;">0</strong></p>
+<p>Approved: <strong id="approvedCount" style="color:#90EE90;">0</strong></p>
+<p>Rejected: <strong id="rejectedCount" style="color:#FF6347;">0</strong></p>
+</div>
+
+<div class="card">
+<h3>Recent Activity</h3>
+<div id="recentActivity" class="empty-state">No submissions yet</div>
+</div>
+</section>
+
+<!-- SUBMISSION HISTORY SECTION -->
+<section id="history">
+<h2>📋 My Submissions</h2>
+<div class="user-info" id="historyUserInfo"></div>
+
+<div id="submissionsList">
+<table>
+  <thead>
+    <tr>
+      <th>Date</th>
+      <th>Phone</th>
+      <th>Provider</th>
+      <th>Status</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody id="submissionsTable">
+    <tr><td colspan="5" class="empty-state">Loading submissions...</td></tr>
+  </tbody>
+</table>
+</div>
+</section>
+
+<script>
+
+// FIREBASE CONFIG
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const auth = firebase.auth();
+
+let currentUser = null;
+
+// CHECK AUTH STATE
+auth.onAuthStateChanged(user => {
+  currentUser = user;
+  if (user) {
+    document.getElementById('auth').style.display = 'none';
+    document.getElementById('sim').style.display = 'block';
+    document.getElementById('navbar').style.display = 'flex';
+    updateUserInfo();
+    loadSubmissions();
+    loadDashboard();
+  } else {
+    document.getElementById('auth').style.display = 'block';
+    document.getElementById('sim').style.display = 'none';
+    document.getElementById('navbar').style.display = 'none';
+    document.querySelectorAll('section').forEach(s => s.style.display = 'none');
+    document.getElementById('auth').style.display = 'block';
+  }
+});
+
+// NAVIGATION
+function show(id) {
+  document.querySelectorAll('section').forEach(s => s.style.display = 'none');
+  document.getElementById(id).style.display = 'block';
+  document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+  event.target.classList.add('active');
+}
+
+// VALIDATION FUNCTIONS
+function validateEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+function validatePhone(phone) {
+  return /^(\+?255|0)?[67]\d{8}$/.test(phone.replace(/\s/g, ''));
+}
+
+function validateNIDA(nida) {
+  return /^\d{10}$/.test(nida);
+}
+
+// AUTH FUNCTIONS
+function toggleRegister() {
+  let confirmPwd = document.getElementById('confirmPassword');
+  let cancelBtn = document.getElementById('cancelBtn');
+  
+  if (confirmPwd.style.display === 'none') {
+    confirmPwd.style.display = 'block';
+    cancelBtn.style.display = 'block';
+    document.querySelector('button[onclick="login()"]').textContent = 'Register';
+    document.querySelector('button[onclick="toggleRegister()"]').textContent = 'Back to Login';
+  } else {
+    confirmPwd.style.display = 'none';
+    cancelBtn.style.display = 'none';
+    document.querySelector('button[onclick="login()"]').textContent = 'Login';
+    document.querySelector('button[onclick="toggleRegister()"]').textContent = 'Create Account';
+    document.getElementById('confirmPassword').value = '';
+  }
+}
+
+function register() {
+  let email = document.getElementById('email').value;
+  let pass = document.getElementById('password').value;
+  let confirmPass = document.getElementById('confirmPassword').value;
+  let errorDiv = document.getElementById('authError');
+
+  errorDiv.textContent = '';
+
+  if (!email || !pass || !confirmPass) {
+    errorDiv.textContent = 'All fields required';
+    return;
+  }
+
+  if (!validateEmail(email)) {
+    errorDiv.textContent = 'Invalid email format';
+    return;
+  }
+
+  if (pass.length < 6) {
+    errorDiv.textContent = 'Password must be at least 6 characters';
+    return;
+  }
+
+  if (pass !== confirmPass) {
+    errorDiv.textContent = 'Passwords do not match';
+    return;
+  }
+
+  auth.createUserWithEmailAndPassword(email, pass)
+    .then(() => {
+      errorDiv.style.color = '#90EE90';
+      errorDiv.textContent = 'Account created! Logging in...';
+      toggleRegister();
+      setTimeout(() => {
+        document.getElementById('email').value = '';
+        document.getElementById('password').value = '';
+      }, 1500);
+    })
+    .catch(err => {
+      errorDiv.textContent = err.message;
+    });
+}
+
+function login() {
+  let confirmPwd = document.getElementById('confirmPassword');
+  
+  if (confirmPwd.style.display !== 'none') {
+    register();
+    return;
+  }
+
+  let email = document.getElementById('email').value;
+  let pass = document.getElementById('password').value;
+  let errorDiv = document.getElementById('authError');
+
+  errorDiv.textContent = '';
+
+  if (!email || !pass) {
+    errorDiv.textContent = 'Email and password required';
+    return;
+  }
+
+  auth.signInWithEmailAndPassword(email, pass)
+    .then(() => {
+      errorDiv.style.color = '#90EE90';
+      errorDiv.textContent = 'Login successful!';
+      document.getElementById('email').value = '';
+      document.getElementById('password').value = '';
+    })
+    .catch(err => {
+      errorDiv.textContent = err.message;
+    });
+}
+
+function logout() {
+  if (confirm('Are you sure you want to logout?')) {
+    auth.signOut().then(() => {
+      alert('Logged out successfully');
+    });
+  }
+}
+
+// USER INFO
+function updateUserInfo() {
+  if (currentUser) {
+    let userHTML = `<div><strong>${currentUser.email}</strong></div><div style="color:#FFD700;">Verified: ${currentUser.emailVerified ? 'Yes ✓' : 'No'}</div>`;
+    document.getElementById('userInfo').innerHTML = userHTML;
+    document.getElementById('dashboardUserInfo').innerHTML = userHTML;
+    document.getElementById('historyUserInfo').innerHTML = userHTML;
+  }
+}
+
+// SAVE SIM DATA
+function saveSIM() {
+  let name = document.getElementById('name').value.trim();
+  let nida = document.getElementById('nida').value.trim();
+  let phone = document.getElementById('phone').value.trim();
+  let provider = document.getElementById('provider').value;
+  let notes = document.getElementById('notes').value.trim();
+  let errorDiv = document.getElementById('simError');
+  let successDiv = document.getElementById('simSuccess');
+
+  errorDiv.textContent = '';
+  successDiv.textContent = '';
+
+  // Validation
+  if (!name || !nida || !phone || !provider) {
+    errorDiv.textContent = '❌ All required fields must be filled';
+    return;
+  }
+
+  if (!validateNIDA(nida)) {
+    errorDiv.textContent = '❌ NIDA must be 10 digits';
+    return;
+  }
+
+  if (!validatePhone(phone)) {
+    errorDiv.textContent = '❌ Invalid phone number format';
+    return;
+  }
+
+  let submitBtn = document.getElementById('submitBtn');
+  submitBtn.disabled = true;
+  submitBtn.innerHTML = '<span class="loading"></span> Submitting...';
+
+  db.collection('sim_registrations').add({
+    userId: currentUser.uid,
+    userEmail: currentUser.email,
+    name,
+    nida,
+    phone,
+    provider,
+    notes,
+    status: 'Pending',
+    createdAt: new Date(),
+    updatedAt: new Date()
+  }).then(() => {
+    successDiv.textContent = '✓ Submitted successfully! Your submission is pending review.';
+    document.getElementById('name').value = '';
+    document.getElementById('nida').value = '';
+    document.getElementById('phone').value = '';
+    document.getElementById('provider').value = '';
+    document.getElementById('notes').value = '';
+    loadSubmissions();
+    loadDashboard();
+  }).catch(err => {
+    errorDiv.textContent = '❌ Error: ' + err.message;
+  }).finally(() => {
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = 'Submit Registration';
+  });
+}
+
+// LOAD SUBMISSIONS
+function loadSubmissions() {
+  if (!currentUser) return;
+
+  let tbody = document.getElementById('submissionsTable');
+  tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Loading...</td></tr>';
+
+  db.collection('sim_registrations')
+    .where('userId', '==', currentUser.uid)
+    .orderBy('createdAt', 'desc')
+    .onSnapshot(snapshot => {
+      if (snapshot.empty) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No submissions yet</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = '';
+      snapshot.forEach(doc => {
+        let data = doc.data();
+        let date = data.createdAt?.toDate?.()?.toLocaleDateString?.() || 'N/A';
+        let statusClass = `status-${data.status.toLowerCase()}`;
+        let row = `
+          <tr>
+            <td>${date}</td>
+            <td>${data.phone}</td>
+            <td>${data.provider}</td>
+            <td><span class="status-badge ${statusClass}">${data.status}</span></td>
+            <td><button class="submit" style="width:100px;margin:0;" onclick="viewDetail('${doc.id}')">View</button></td>
+          </tr>
+        `;
+        tbody.innerHTML += row;
+      });
+    });
+}
+
+// LOAD DASHBOARD
+function loadDashboard() {
+  if (!currentUser) return;
+
+  db.collection('sim_registrations')
+    .where('userId', '==', currentUser.uid)
+    .onSnapshot(snapshot => {
+      let total = snapshot.size;
+      let pending = 0, approved = 0, rejected = 0;
+      let recentHTML = '';
+
+      snapshot.forEach(doc => {
+        let data = doc.data();
+        if (data.status === 'Pending') pending++;
+        if (data.status === 'Approved') approved++;
+        if (data.status === 'Rejected') rejected++;
+      });
+
+      // Show 3 recent
+      snapshot.limit(3).forEach(doc => {
+        let data = doc.data();
+        let date = data.createdAt?.toDate?.()?.toLocaleDateString?.() || 'N/A';
+        let statusClass = `status-${data.status.toLowerCase()}`;
+        recentHTML += `
+          <div style="padding:10px;border-bottom:1px solid #333;display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <strong>${data.phone}</strong> (${data.provider})<br>
+              <small style="color:#999;">${date}</small>
+            </div>
+            <span class="status-badge ${statusClass}">${data.status}</span>
+          </div>
+        `;
+      });
+
+      document.getElementById('totalSubmissions').textContent = total;
+      document.getElementById('pendingCount').textContent = pending;
+      document.getElementById('approvedCount').textContent = approved;
+      document.getElementById('rejectedCount').textContent = rejected;
+      document.getElementById('recentActivity').innerHTML = recentHTML || '<div class="empty-state">No activity yet</div>';
+    });
+}
+
+// VIEW DETAIL
+function viewDetail(docId) {
+  db.collection('sim_registrations').doc(docId).get().then(doc => {
+    if (doc.exists) {
+      let data = doc.data();
+      alert(`
+SIM Registration Details
+━━━━━━━━━━━━━━━━━━━━━━━
+Name: ${data.name}
+NIDA: ${data.nida}
+Phone: ${data.phone}
+Provider: ${data.provider}
+Status: ${data.status}
+Date: ${data.createdAt?.toDate?.()?.toLocaleString?.() || 'N/A'}
+Notes: ${data.notes || 'N/A'}
+      *
